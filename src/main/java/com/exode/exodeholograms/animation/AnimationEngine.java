@@ -6,6 +6,7 @@ import com.exode.exodeholograms.hologram.HologramManager;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -16,7 +17,8 @@ import org.bukkit.scheduler.BukkitTask;
  * cliente interpola el movimiento entre pasos (interpolación nativa de las
  * Display Entities), por lo que la animación es fluida a 60+ FPS sin
  * costo por tick para el servidor. Los hologramas sin jugadores cerca
- * se omiten por completo.
+ * se omiten por completo. La configuración se lee UNA vez al arrancar,
+ * nunca dentro del bucle.
  */
 public class AnimationEngine {
 
@@ -32,10 +34,13 @@ public class AnimationEngine {
 
     public void start() {
         stop();
-        int period = Math.max(2, plugin.getConfig().getInt("update-period-ticks", 10));
-        boolean particles = plugin.getConfig().getBoolean("particles", true);
-        double dist = Math.max(8.0, plugin.getConfig().getDouble("view-distance", 48));
+        FileConfiguration cfg = plugin.getConfig();
+        int period = Math.max(2, cfg.getInt("performance.update-period-ticks",
+                cfg.getInt("update-period-ticks", 10)));
+        double dist = Math.max(8.0, cfg.getDouble("performance.view-distance",
+                cfg.getDouble("view-distance", 48)));
         double distSq = dist * dist;
+        AnimationSettings settings = new AnimationSettings(cfg);
 
         task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             time += period;
@@ -46,14 +51,14 @@ public class AnimationEngine {
 
                 boolean hasViewer = false;
                 for (Player p : w.getPlayers()) {
-                    if (p.getWorld().equals(w) && p.getLocation().distanceSquared(base) <= distSq) {
+                    if (p.getLocation().distanceSquared(base) <= distSq) {
                         hasViewer = true;
                         break;
                     }
                 }
                 if (!hasViewer) continue; // sin espectadores: costo cero
 
-                h.tick(time, period, particles);
+                h.tick(time, period, settings);
             }
         }, period, period);
     }

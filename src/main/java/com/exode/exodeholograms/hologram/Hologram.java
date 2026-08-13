@@ -1,5 +1,6 @@
 package com.exode.exodeholograms.hologram;
 
+import com.exode.exodeholograms.animation.AnimationSettings;
 import com.exode.exodeholograms.animation.AnimationType;
 import org.bukkit.ChatColor;
 import org.bukkit.Color;
@@ -105,17 +106,17 @@ public class Hologram {
     /* Animación                                                           */
     /* ------------------------------------------------------------------ */
 
-    public void tick(long time, int period, boolean particlesEnabled) {
+    public void tick(long time, int period, AnimationSettings s) {
         if (core == null || !core.isValid()) {
             spawn();
             if (core == null) return;
         }
         switch (type) {
-            case FUSION -> tickFusion(time, period, particlesEnabled);
-            case ORBIT -> tickOrbit(time, period);
-            case SPIN -> tickSpin(time, period);
-            case FLOAT -> tickFloat(time, period);
-            case PULSE -> tickPulse(time, period, particlesEnabled);
+            case FUSION -> tickFusion(time, period, s);
+            case ORBIT -> tickOrbit(time, period, s);
+            case SPIN -> tickSpin(time, period, s);
+            case FLOAT -> tickFloat(time, period, s);
+            case PULSE -> tickPulse(time, period, s);
         }
     }
 
@@ -125,54 +126,188 @@ public class Hologram {
         d.setTransformation(new Transformation(translation, rotation, new Vector3f(scale, scale, scale), new Quaternionf()));
     }
 
-    /** Ítems que orbitan y se fusionan visualmente con el núcleo (radio oscilante). */
-    private void tickFusion(long t, int period, boolean fx) {
-        double cycle = 0.5 + 0.5 * Math.sin(t * 0.035); // 0..1
-        float radius = (float) (0.18 + 1.1 * cycle);
-        float coreScale = (float) (0.9 + 0.35 * (1.0 - cycle));
+    /* ------------------------------------------------------------------ */
+    /* FUSION — ciclo cinematográfico por fases                            */
+    /*                                                                     */
+    /* 1. ACERCAMIENTO: órbita amplia que se va cerrando.                  */
+    /* 2. CARGA: espiral acelerada, los ítems ascienden cargando energía.  */
+    /* 3. FUSIÓN: colapso al centro + destello; el núcleo crece.           */
+    /* 4. FUSIONADO: núcleo agrandado, giro majestuoso, halo de luz.       */
+    /* 5. SEPARACIÓN: los ítems renacen del núcleo y recuperan su órbita.  */
+    /*                                                                     */
+    /* Toda la matemática es O(items) por paso; las partículas están       */
+    /* acotadas por particles.density. Sin costo si no hay espectadores.   */
+    /* ------------------------------------------------------------------ */
 
-        apply(core,
-                new Vector3f(0f, (float) (1.0 + 0.08 * Math.sin(t * 0.05)), 0f),
-                new Quaternionf().rotateY((float) (t * 0.06)),
-                coreScale, period);
+    private void tickFusion(long time, int period, AnimationSettings s) {
+        final double cycle = s.fusionCycle();
+        final double tt = time * s.speed;
+        final double p = tt % cycle;
+        final double stepLen = period * s.speed;
+        final double prev = ((p - stepLen) % cycle + cycle) % cycle;
 
-        int n = orbit.size();
+        final double A = s.phApproach;                 // fin de ACERCAMIENTO
+        final double B = A + s.phCharge;               // fin de CARGA
+        final double C = B + s.phFlash;                // fin de FUSIÓN
+        final double D = C + s.phFused;                // fin de FUSIONADO
+
+        final double R = s.fusionRadius;
+        final double h = s.fusionHeight;
+        final int n = orbit.size();
+
+        double angle = orbitalAngle(p, A, B);
+
+        double radius;
+        double itemScale;
+        double itemY;      // < 0 => balanceo individual en órbita
+        double coreScale;
+        double coreY;
+
+        if (p < A) {                                   // 1) ACERCAMIENTO
+            double u = easeInOut(p / A);
+            radius = R * (1.0 - 0.40 * u);
+            itemScale = s.fusionItemScale;
+            itemY = -1;
+            coreScale = s.fusionCoreScale * (1.0 + 0.04 * Math.sin(tt * 0.18));
+            coreY = h + 0.06 * Math.sin(tt * 0.05);
+        } else if (p < B) {                            // 2) CARGA
+            double u = (p - A) / (B - A);
+            radius = lerp(R * 0.60, R * 0.12, u * u);
+            itemScale = s.fusionItemScale * (1.0 - 0.30 * u);
+            itemY = h + 0.60 * u * u;
+            double throb = (0.05 + 0.20 * u) * Math.sin(tt * (0.25 + 0.45 * u));
+            coreScale = s.fusionCoreScale * (1.0 + throb);
+            coreY = h;
+        } else if (p < C) {                            // 3) FUSIÓN (destello)
+            double u = (p - B) / (C - B);
+            radius = R * 0.12 * (1.0 - u);
+            itemScale = Math.max(0.03, s.fusionItemScale * 0.70 * (1.0 - u));
+            itemY = lerp(h + 0.60, h, u);
+            coreScale = lerp(s.fusionCoreScale, s.fusionFusedScale * 1.15, easeOut(u));
+            coreY = h;
+        } else if (p < D) {                            // 4) FUSIONADO
+            double u = (p - C) / (D - C);
+            radius = 0.0;
+            itemScale = 0.03;
+            itemY = h;
+            double settle = 1.15 - 0.15 * Math.min(1.0, u * 4.0);
+            coreScale = s.fusionFusedScale * settle * (1.0 + 0.03 * Math.sin(tt * 0.12));
+            coreY = h + 0.10 * Math.sin(tt * 0.06);
+        } else {                                       // 5) SEPARACIÓN
+            double u = (p - D) / (cycle - D);
+            double e = easeOut(u);
+            radius = R * e;
+            itemScale = lerp(0.05, s.fusionItemScale, e);
+            itemY = -1;
+            coreScale = lerp(s.fusionFusedScale, s.fusionCoreScale, e);
+            coreY = h;
+        }
+
+        Quaternionf coreRot = new Quaternionf()
+                .rotateY((float) (angle * 0.55))
+                .rotateZ((float) (0.08 * Math.sin(tt * 0.05)));
+        apply(core, new Vector3f(0f, (float) coreY, 0f), coreRot, (float) coreScale, period);
+
         for (int i = 0; i < n; i++) {
             ItemDisplay d = orbit.get(i);
             if (d == null || !d.isValid()) continue;
-            double a = t * 0.09 + (Math.PI * 2 * i) / Math.max(1, n);
+            double a = angle + (Math.PI * 2 * i) / Math.max(1, n);
             float x = (float) (Math.cos(a) * radius);
             float z = (float) (Math.sin(a) * radius);
-            float y = (float) (1.0 + 0.22 * Math.sin(a * 2 + t * 0.04));
-            float s = 0.35f + 0.3f * (radius / 1.28f);
-            apply(d, new Vector3f(x, y, z), new Quaternionf().rotateY((float) -a), s, period);
+            double y = (itemY < 0)
+                    ? h + 0.20 * Math.sin(a * 2 + tt * 0.04)
+                    : itemY + (radius > 0.01 ? 0.05 * Math.sin(a * 3) : 0.0);
+            apply(d, new Vector3f(x, (float) y, z), new Quaternionf().rotateY((float) -a), (float) itemScale, period);
         }
 
-        if (fx && radius < 0.4f && core.isValid()) {
+        /* Partículas: solo en momentos clave, acotadas por density. */
+        if (s.particles && s.particleDensity > 0 && core.isValid()) {
             World w = core.getWorld();
-            w.spawnParticle(Particle.ENCHANT, base.clone().add(0, 1.2, 0), 12, 0.3, 0.3, 0.3, 0.6);
-            w.spawnParticle(Particle.END_ROD, base.clone().add(0, 1.1, 0), 2, 0.05, 0.05, 0.05, 0.02);
+            double m = s.particleDensity;
+            Location center = base.clone().add(0, h + 0.15, 0);
+
+            if (p >= A && p < B) {                     // carga: energía creciente
+                double u = (p - A) / (B - A);
+                w.spawnParticle(Particle.ENCHANT, center, (int) Math.ceil((3 + 9 * u) * m), 0.35, 0.35, 0.35, 0.8);
+                if (u > 0.5) w.spawnParticle(Particle.PORTAL, center, (int) Math.ceil(4 * m), 0.2, 0.2, 0.2, 0.3);
+            }
+            if (s.fusionFlash && crossed(prev, p, B)) { // instante de la fusión
+                w.spawnParticle(Particle.FLASH, center, 1);
+                w.spawnParticle(Particle.END_ROD, center, (int) Math.ceil(24 * m), 0.1, 0.1, 0.1, 0.35);
+            }
+            if (s.fusionHalo && p >= C && p < D && (time / period) % 2 == 0) { // halo del fusionado
+                double ringR = 0.55 * s.fusionFusedScale;
+                double ra = tt * 0.05;
+                for (int k = 0; k < 6; k++) {
+                    double ka = ra + (Math.PI * 2 * k) / 6;
+                    w.spawnParticle(Particle.END_ROD,
+                            base.clone().add(Math.cos(ka) * ringR, h + 0.15 + 0.10 * Math.sin(tt * 0.08 + k), Math.sin(ka) * ringR),
+                            1, 0, 0, 0, 0);
+                }
+            }
+            if (crossed(prev, p, D)) {                 // renacimiento de los ítems
+                w.spawnParticle(Particle.PORTAL, center, (int) Math.ceil(14 * m), 0.3, 0.3, 0.3, 0.5);
+            }
         }
     }
 
-    private void tickOrbit(long t, int period) {
-        apply(core, new Vector3f(0f, 1.0f, 0f), new Quaternionf().rotateY((float) (t * 0.05)), 1.0f, period);
+    /**
+     * Ángulo orbital continuo: velocidad constante en el acercamiento,
+     * aceleración progresiva hasta 3.5x durante la carga y velocidad alta
+     * sostenida después. Evita saltos visuales entre fases.
+     */
+    private static double orbitalAngle(double p, double A, double B) {
+        final double w0 = 0.10;
+        if (p <= A) return w0 * p;
+        double angle = w0 * A;
+        double lc = B - A;
+        double x = Math.min(p, B) - A;
+        angle += w0 * (x + 2.5 * x * x / (2 * lc));
+        if (p <= B) return angle;
+        return angle + w0 * 3.5 * (p - B);
+    }
+
+    private static boolean crossed(double prev, double p, double mark) {
+        if (prev <= p) return prev < mark && p >= mark;
+        return prev < mark || p >= mark; // hubo reinicio de ciclo
+    }
+
+    private static double lerp(double a, double b, double u) {
+        return a + (b - a) * u;
+    }
+
+    private static double easeOut(double u) {
+        return 1.0 - (1.0 - u) * (1.0 - u);
+    }
+
+    private static double easeInOut(double u) {
+        return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Resto de animaciones                                                */
+    /* ------------------------------------------------------------------ */
+
+    private void tickOrbit(long time, int period, AnimationSettings s) {
+        double tt = time * s.speed;
+        apply(core, new Vector3f(0f, 1.0f, 0f), new Quaternionf().rotateY((float) (tt * 0.05)), 1.0f, period);
         int n = orbit.size();
         for (int i = 0; i < n; i++) {
             ItemDisplay d = orbit.get(i);
             if (d == null || !d.isValid()) continue;
-            double a = t * 0.08 + (Math.PI * 2 * i) / Math.max(1, n);
+            double a = tt * 0.08 + (Math.PI * 2 * i) / Math.max(1, n);
             apply(d,
-                    new Vector3f((float) (Math.cos(a) * 1.1), (float) (1.0 + 0.15 * Math.sin(a * 2)), (float) (Math.sin(a) * 1.1)),
+                    new Vector3f((float) (Math.cos(a) * s.orbitRadius), (float) (1.0 + 0.15 * Math.sin(a * 2)), (float) (Math.sin(a) * s.orbitRadius)),
                     new Quaternionf().rotateY((float) -a),
-                    0.55f, period);
+                    (float) s.orbitItemScale, period);
         }
     }
 
-    private void tickSpin(long t, int period) {
+    private void tickSpin(long time, int period, AnimationSettings s) {
+        double tt = time * s.speed;
         Quaternionf q = new Quaternionf()
-                .rotateY((float) (t * 0.12))
-                .rotateX((float) (0.35 * Math.sin(t * 0.03)));
+                .rotateY((float) (tt * 0.12))
+                .rotateX((float) (0.35 * Math.sin(tt * 0.03)));
         apply(core, new Vector3f(0f, 1.1f, 0f), q, 1.1f, period);
         int n = orbit.size();
         for (int i = 0; i < n; i++) {
@@ -181,42 +316,45 @@ public class Hologram {
             double a = (Math.PI * 2 * i) / Math.max(1, n);
             apply(d,
                     new Vector3f((float) (Math.cos(a) * 0.9), 0.6f, (float) (Math.sin(a) * 0.9)),
-                    new Quaternionf().rotateY((float) (t * 0.15)),
+                    new Quaternionf().rotateY((float) (tt * 0.15)),
                     0.5f, period);
         }
     }
 
-    private void tickFloat(long t, int period) {
-        float y = (float) (1.0 + 0.18 * Math.sin(t * 0.04));
-        apply(core, new Vector3f(0f, y, 0f), new Quaternionf().rotateY((float) (t * 0.03)), 1.0f, period);
+    private void tickFloat(long time, int period, AnimationSettings s) {
+        double tt = time * s.speed;
+        float y = (float) (1.0 + 0.18 * Math.sin(tt * 0.04));
+        apply(core, new Vector3f(0f, y, 0f), new Quaternionf().rotateY((float) (tt * 0.03)), 1.0f, period);
         int n = orbit.size();
         for (int i = 0; i < n; i++) {
             ItemDisplay d = orbit.get(i);
             if (d == null || !d.isValid()) continue;
             double a = (Math.PI * 2 * i) / Math.max(1, n);
-            float oy = (float) (0.8 + 0.25 * Math.sin(t * 0.04 + i));
+            float oy = (float) (0.8 + 0.25 * Math.sin(tt * 0.04 + i));
             apply(d,
                     new Vector3f((float) (Math.cos(a) * 1.0), oy, (float) (Math.sin(a) * 1.0)),
-                    new Quaternionf().rotateY((float) (t * 0.03)),
+                    new Quaternionf().rotateY((float) (tt * 0.03)),
                     0.55f, period);
         }
     }
 
-    private void tickPulse(long t, int period, boolean fx) {
-        float s = (float) (0.85 + 0.35 * (0.5 + 0.5 * Math.sin(t * 0.06)));
-        apply(core, new Vector3f(0f, 1.0f, 0f), new Quaternionf().rotateY((float) (t * 0.04)), s, period);
+    private void tickPulse(long time, int period, AnimationSettings s) {
+        double tt = time * s.speed;
+        float sc = (float) (0.85 + s.pulseAmplitude * (0.5 + 0.5 * Math.sin(tt * 0.06)));
+        apply(core, new Vector3f(0f, 1.0f, 0f), new Quaternionf().rotateY((float) (tt * 0.04)), sc, period);
         int n = orbit.size();
         for (int i = 0; i < n; i++) {
             ItemDisplay d = orbit.get(i);
             if (d == null || !d.isValid()) continue;
-            double a = t * 0.05 + (Math.PI * 2 * i) / Math.max(1, n);
+            double a = tt * 0.05 + (Math.PI * 2 * i) / Math.max(1, n);
             apply(d,
                     new Vector3f((float) (Math.cos(a) * 1.2), 1.0f, (float) (Math.sin(a) * 1.2)),
                     new Quaternionf().rotateY((float) -a),
-                    0.45f + 0.25f * (s - 0.85f), period);
+                    0.45f + 0.25f * (sc - 0.85f), period);
         }
-        if (fx && s > 1.15f && core.isValid()) {
-            core.getWorld().spawnParticle(Particle.PORTAL, base.clone().add(0, 1.2, 0), 10, 0.3, 0.3, 0.3, 0.4);
+        if (s.particles && s.particleDensity > 0 && sc > 0.85f + 0.85f * s.pulseAmplitude && core.isValid()) {
+            core.getWorld().spawnParticle(Particle.PORTAL, base.clone().add(0, 1.2, 0),
+                    (int) Math.ceil(10 * s.particleDensity), 0.3, 0.3, 0.3, 0.4);
         }
     }
 

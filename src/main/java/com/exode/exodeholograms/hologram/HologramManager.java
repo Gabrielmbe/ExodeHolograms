@@ -136,6 +136,8 @@ public class HologramManager {
     }
 
     private float viewRange() {
-        return (float) (plugin.getConfig().getDouble("view-distance", 48) / 64.0);
+        double d = plugin.getConfig().getDouble("performance.view-distance",
+                plugin.getConfig().getDouble("view-distance", 48));
+        return (float) (d / 64.0);
     }
 }

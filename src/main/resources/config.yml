@@ -1,11 +1,58 @@
-# ExodeHolograms - Configuración
-# Ticks entre pasos de animación. El cliente interpola entre pasos,
-# así que un valor mayor = menos trabajo del servidor sin perder fluidez.
-update-period-ticks: 10
+# ╔══════════════════════════════════════════════════════════════════╗
+# ║                 ExodeHolograms — Configuración                    ║
+# ╚══════════════════════════════════════════════════════════════════╝
+#
+# Aplica los cambios con: /exodeholograms reload
 
-# Distancia (en bloques) a la que se ven y animan los hologramas.
-# Si no hay jugadores cerca, el holograma no consume nada.
-view-distance: 48
+# ── Rendimiento ─────────────────────────────────────────────────────
+performance:
+  # Ticks entre pasos de animación (20 ticks = 1 segundo).
+  # El cliente interpola el movimiento entre pasos: un valor mayor
+  # significa MENOS trabajo del servidor SIN perder fluidez visual.
+  # Rango recomendado: 5 a 15.
+  update-period-ticks: 10
 
-# Partículas decorativas (encantamiento / portal) en los momentos clave.
-particles: true
+  # Distancia (en bloques) a la que se ven y animan los hologramas.
+  # Si no hay jugadores cerca, el holograma no consume nada.
+  view-distance: 48
+
+# ── Partículas ──────────────────────────────────────────────────────
+particles:
+  # Activa o desactiva todas las partículas decorativas.
+  enabled: true
+  # Multiplicador de cantidad: 0.5 = discretas, 1.0 = normal, 2.0 = intensas.
+  density: 1.0
+
+# ── Animaciones ─────────────────────────────────────────────────────
+animations:
+  # Velocidad global de todas las animaciones (0.5 = lenta, 2.0 = rápida).
+  speed: 1.0
+
+  # FUSION — ciclo cinematográfico por fases:
+  # los ítems orbitan, aceleran en espiral cargando energía, se funden
+  # dentro del núcleo con un destello, el núcleo agrandado luce un halo
+  # de luz y finalmente los ítems renacen y vuelven a su órbita.
+  fusion:
+    orbit-radius: 1.35      # Radio de la órbita exterior (bloques)
+    height: 1.0             # Altura del núcleo sobre la base
+    item-scale: 0.55        # Tamaño de los ítems en órbita
+    core-scale: 1.0         # Tamaño normal del núcleo
+    fused-scale: 1.8        # Tamaño del núcleo tras absorber los ítems
+    flash-burst: true       # Destello blanco en el instante de la fusión
+    halo-ring: true         # Anillo de luz girando alrededor del fusionado
+    # Duración de cada fase, en SEGUNDOS (acepta decimales):
+    phases:
+      approach: 4.0         # Órbita amplia que se va cerrando
+      charge: 3.0           # Espiral acelerada cargando energía
+      flash: 0.6            # Colapso de los ítems y destello
+      fused: 4.0            # Núcleo fusionado, agrandado y con halo
+      separation: 2.0       # Los ítems renacen y recuperan su órbita
+
+  # ORBIT — órbita constante alrededor del núcleo.
+  orbit:
+    radius: 1.1             # Radio de la órbita
+    item-scale: 0.55        # Tamaño de los ítems
+
+  # PULSE — latido de escala del núcleo.
+  pulse:
+    amplitude: 0.35         # Intensidad del pulso (0.05 a 1.5)

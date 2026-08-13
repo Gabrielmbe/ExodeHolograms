@@ -1,0 +1,74 @@
+package com.exode.exodeholograms.animation;
+
+import org.bukkit.configuration.file.FileConfiguration;
+
+/**
+ * Ajustes de animación leídos de config.yml una sola vez al arrancar el
+ * motor (y en cada /exodeholograms reload). Inmutables durante el ciclo
+ * de vida del motor: cero lecturas de YAML por tick.
+ */
+public class AnimationSettings {
+
+    /* Global */
+    public final double speed;
+    public final boolean particles;
+    public final double particleDensity;
+
+    /* FUSION */
+    public final double fusionRadius;
+    public final double fusionHeight;
+    public final double fusionItemScale;
+    public final double fusionCoreScale;
+    public final double fusionFusedScale;
+    public final boolean fusionFlash;
+    public final boolean fusionHalo;
+    public final int phApproach;
+    public final int phCharge;
+    public final int phFlash;
+    public final int phFused;
+    public final int phSeparate;
+
+    /* ORBIT / PULSE */
+    public final double orbitRadius;
+    public final double orbitItemScale;
+    public final double pulseAmplitude;
+
+    public AnimationSettings(FileConfiguration c) {
+        this.speed = clamp(c.getDouble("animations.speed", 1.0), 0.1, 4.0);
+        this.particles = c.isConfigurationSection("particles")
+                ? c.getBoolean("particles.enabled", true)
+                : c.getBoolean("particles", true); // compatibilidad con config antigua
+        this.particleDensity = clamp(c.getDouble("particles.density", 1.0), 0.0, 3.0);
+
+        this.fusionRadius = clamp(c.getDouble("animations.fusion.orbit-radius", 1.35), 0.4, 4.0);
+        this.fusionHeight = clamp(c.getDouble("animations.fusion.height", 1.0), 0.2, 3.0);
+        this.fusionItemScale = clamp(c.getDouble("animations.fusion.item-scale", 0.55), 0.1, 2.0);
+        this.fusionCoreScale = clamp(c.getDouble("animations.fusion.core-scale", 1.0), 0.2, 3.0);
+        this.fusionFusedScale = clamp(c.getDouble("animations.fusion.fused-scale", 1.8), 0.5, 4.0);
+        this.fusionFlash = c.getBoolean("animations.fusion.flash-burst", true);
+        this.fusionHalo = c.getBoolean("animations.fusion.halo-ring", true);
+        this.phApproach = seconds(c, "animations.fusion.phases.approach", 4.0);
+        this.phCharge = seconds(c, "animations.fusion.phases.charge", 3.0);
+        this.phFlash = seconds(c, "animations.fusion.phases.flash", 0.6);
+        this.phFused = seconds(c, "animations.fusion.phases.fused", 4.0);
+        this.phSeparate = seconds(c, "animations.fusion.phases.separation", 2.0);
+
+        this.orbitRadius = clamp(c.getDouble("animations.orbit.radius", 1.1), 0.4, 4.0);
+        this.orbitItemScale = clamp(c.getDouble("animations.orbit.item-scale", 0.55), 0.1, 2.0);
+        this.pulseAmplitude = clamp(c.getDouble("animations.pulse.amplitude", 0.35), 0.05, 1.5);
+    }
+
+    /** Duración total del ciclo FUSION, en ticks. */
+    public int fusionCycle() {
+        return phApproach + phCharge + phFlash + phFused + phSeparate;
+    }
+
+    private static int seconds(FileConfiguration c, String path, double def) {
+        double s = clamp(c.getDouble(path, def), 0.2, 30.0);
+        return (int) Math.round(s * 20.0);
+    }
+
+    private static double clamp(double v, double min, double max) {
+        return Math.max(min, Math.min(max, v));
+    }
+}
