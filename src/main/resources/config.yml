@@ -40,6 +40,20 @@ animations:
     fused-scale: 1.8        # Tamaño del núcleo tras absorber los ítems
     flash-burst: true       # Destello blanco en el instante de la fusión
     halo-ring: true         # Anillo de luz girando alrededor del fusionado
+
+    # Sonido sincronizado con las fases: zumbido de encantamiento con
+    # tono ascendente durante la carga, golpe de poder en el destello
+    # y campanilla cristalina al separarse.
+    sounds:
+      enabled: true
+      volume: 1.0           # 0.0 = silencio, 1.0 = normal, 2.0 = fuerte
+
+    # Contorno brillante del núcleo mientras está fusionado (fase 4).
+    # Se ve a distancia, incluso a través de paredes.
+    glow:
+      enabled: true
+      color: "#8A2BE2"      # Color hexadecimal del contorno
+
     # Duración de cada fase, en SEGUNDOS (acepta decimales):
     phases:
       approach: 4.0         # Órbita amplia que se va cerrando

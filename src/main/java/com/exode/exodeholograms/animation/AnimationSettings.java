@@ -1,5 +1,6 @@
 package com.exode.exodeholograms.animation;
 
+import org.bukkit.Color;
 import org.bukkit.configuration.file.FileConfiguration;
 
 /**
@@ -28,6 +29,12 @@ public class AnimationSettings {
     public final int phFused;
     public final int phSeparate;
 
+    /* FUSION — sonido y glow */
+    public final boolean fusionSounds;
+    public final double fusionSoundVolume;
+    public final boolean fusionGlow;
+    public final Color fusionGlowColor;
+
     /* ORBIT / PULSE */
     public final double orbitRadius;
     public final double orbitItemScale;
@@ -53,6 +60,11 @@ public class AnimationSettings {
         this.phFused = seconds(c, "animations.fusion.phases.fused", 4.0);
         this.phSeparate = seconds(c, "animations.fusion.phases.separation", 2.0);
 
+        this.fusionSounds = c.getBoolean("animations.fusion.sounds.enabled", true);
+        this.fusionSoundVolume = clamp(c.getDouble("animations.fusion.sounds.volume", 1.0), 0.0, 2.0);
+        this.fusionGlow = c.getBoolean("animations.fusion.glow.enabled", true);
+        this.fusionGlowColor = parseColor(c.getString("animations.fusion.glow.color", "#8A2BE2"));
+
         this.orbitRadius = clamp(c.getDouble("animations.orbit.radius", 1.1), 0.4, 4.0);
         this.orbitItemScale = clamp(c.getDouble("animations.orbit.item-scale", 0.55), 0.1, 2.0);
         this.pulseAmplitude = clamp(c.getDouble("animations.pulse.amplitude", 0.35), 0.05, 1.5);
@@ -70,5 +82,15 @@ public class AnimationSettings {
 
     private static double clamp(double v, double min, double max) {
         return Math.max(min, Math.min(max, v));
+    }
+
+    /** Color hexadecimal tipo "#RRGGBB"; violeta encantamiento si es inválido. */
+    private static Color parseColor(String hex) {
+        try {
+            String s = hex == null ? "" : hex.trim().replace("#", "");
+            return Color.fromRGB(Integer.parseInt(s, 16));
+        } catch (Exception e) {
+            return Color.fromRGB(0x8A2BE2);
+        }
     }
 }

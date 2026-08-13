@@ -6,6 +6,8 @@ import org.bukkit.ChatColor;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.SoundCategory;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
@@ -33,6 +35,7 @@ public class Hologram {
     private ItemDisplay core;
     private final List<ItemDisplay> orbit = new ArrayList<>();
     private TextDisplay label;
+    private boolean coreGlowing = false;
 
     public Hologram(String name, Location base, AnimationType type, ItemStack coreItem) {
         this.name = name;
@@ -79,6 +82,7 @@ public class Hologram {
     public void despawn() {
         if (core != null && core.isValid()) core.remove();
         core = null;
+        coreGlowing = false;
         for (ItemDisplay d : orbit) {
             if (d != null && d.isValid()) d.remove();
         }
@@ -220,11 +224,23 @@ public class Hologram {
             apply(d, new Vector3f(x, (float) y, z), new Quaternionf().rotateY((float) -a), (float) itemScale, period);
         }
 
+        if (!core.isValid()) return;
+
+        /* Glow del núcleo durante FUSIONADO: contorno brillante visible a
+           distancia. Solo se toca la entidad cuando el estado cambia. */
+        boolean shouldGlow = s.fusionGlow && p >= C && p < D;
+        if (shouldGlow != coreGlowing) {
+            if (shouldGlow) core.setGlowColorOverride(s.fusionGlowColor);
+            core.setGlowing(shouldGlow);
+            coreGlowing = shouldGlow;
+        }
+
+        World w = core.getWorld();
+        Location center = base.clone().add(0, h + 0.15, 0);
+
         /* Partículas: solo en momentos clave, acotadas por density. */
-        if (s.particles && s.particleDensity > 0 && core.isValid()) {
-            World w = core.getWorld();
+        if (s.particles && s.particleDensity > 0) {
             double m = s.particleDensity;
-            Location center = base.clone().add(0, h + 0.15, 0);
 
             if (p >= A && p < B) {                     // carga: energía creciente
                 double u = (p - A) / (B - A);
@@ -247,6 +263,27 @@ public class Hologram {
             }
             if (crossed(prev, p, D)) {                 // renacimiento de los ítems
                 w.spawnParticle(Particle.PORTAL, center, (int) Math.ceil(14 * m), 0.3, 0.3, 0.3, 0.5);
+            }
+        }
+
+        /* Sonido sincronizado con las fases: loop suave con pitch ascendente
+           durante la CARGA, golpe de poder en el destello de la FUSIÓN y
+           campanilla cristalina al empezar la SEPARACIÓN. Como máximo un
+           playSound por paso en la carga: costo despreciable. */
+        if (s.fusionSounds && s.fusionSoundVolume > 0) {
+            float vol = (float) s.fusionSoundVolume;
+
+            if (p >= A && p < B) {                     // CARGA
+                double u = (p - A) / (B - A);
+                w.playSound(center, Sound.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.AMBIENT,
+                        0.45f * vol, (float) (0.6 + 0.9 * u));
+            }
+            if (crossed(prev, p, B)) {                 // FUSIÓN (destello)
+                w.playSound(center, Sound.BLOCK_BEACON_ACTIVATE, SoundCategory.AMBIENT, 0.9f * vol, 1.35f);
+                w.playSound(center, Sound.ENTITY_PLAYER_LEVELUP, SoundCategory.AMBIENT, 0.7f * vol, 1.2f);
+            }
+            if (crossed(prev, p, D)) {                 // SEPARACIÓN
+                w.playSound(center, Sound.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.AMBIENT, 0.9f * vol, 1.0f);
             }
         }
     }
