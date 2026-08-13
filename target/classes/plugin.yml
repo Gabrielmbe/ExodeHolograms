@@ -1,0 +1,16 @@
+name: ExodeHolograms
+version: 1.0.0
+main: com.exode.exodeholograms.ExodeHolograms
+api-version: '1.21'
+author: Exode
+description: Hologramas animados tipo render con Display Entities, sin costo de TPS.
+commands:
+  exodeholograms:
+    description: Comando principal de ExodeHolograms
+    aliases: [eholo, exholo]
+    permission: exodeholograms.admin
+    usage: /eholo help
+permissions:
+  exodeholograms.admin:
+    description: Acceso a todos los comandos de ExodeHolograms
+    default: op

@@ -1,0 +1,7 @@
+com\exode\exodeholograms\hologram\Hologram.class
+com\exode\exodeholograms\animation\AnimationType.class
+com\exode\exodeholograms\ExodeHolograms.class
+com\exode\exodeholograms\hologram\HologramManager.class
+com\exode\exodeholograms\command\ExodeCommand.class
+com\exode\exodeholograms\hologram\Hologram$1.class
+com\exode\exodeholograms\animation\AnimationEngine.class
