@@ -9,6 +9,7 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
 import org.bukkit.World;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.TextDisplay;
@@ -24,6 +25,9 @@ public class Hologram {
 
     public static final String TAG = "exodeholograms";
 
+    /** Duración de la onda expansiva del destello, en ticks de fase (~3-4 pasos). */
+    private static final double SHOCKWAVE_TICKS = 35.0;
+
     private final String name;
     private Location base;
     private AnimationType type;
@@ -35,6 +39,7 @@ public class Hologram {
     private ItemDisplay core;
     private final List<ItemDisplay> orbit = new ArrayList<>();
     private TextDisplay label;
+    private BlockDisplay pedestal;
     private boolean coreGlowing = false;
 
     public Hologram(String name, Location base, AnimationType type, ItemStack coreItem) {
@@ -89,6 +94,8 @@ public class Hologram {
         orbit.clear();
         if (label != null && label.isValid()) label.remove();
         label = null;
+        if (pedestal != null && pedestal.isValid()) pedestal.remove();
+        pedestal = null;
     }
 
     public void respawn() {
@@ -114,6 +121,10 @@ public class Hologram {
         if (core == null || !core.isValid()) {
             spawn();
             if (core == null) return;
+        }
+        if (type != AnimationType.FUSION && pedestal != null) {
+            if (pedestal.isValid()) pedestal.remove();
+            pedestal = null;
         }
         switch (type) {
             case FUSION -> tickFusion(time, period, s);
@@ -226,6 +237,35 @@ public class Hologram {
 
         if (!core.isValid()) return;
 
+        /* Pedestal: BlockDisplay girando muy lento bajo la escena. Ancla el
+           holograma al mundo con aspecto de altar. Se crea perezosamente y
+           se reutiliza; una sola transformación por paso. */
+        if (s.fusionPedestal) {
+            if (pedestal == null || !pedestal.isValid()) {
+                World w = base.getWorld();
+                if (w != null) {
+                    pedestal = w.spawn(base, BlockDisplay.class, d -> {
+                        d.setBlock(s.fusionPedestalBlock.createBlockData());
+                        prepare(d);
+                    });
+                }
+            }
+            if (pedestal != null && pedestal.isValid()) {
+                float sc = (float) s.fusionPedestalScale;
+                Quaternionf rot = new Quaternionf().rotateY((float) (tt * 0.012));
+                // El modelo del bloque nace en la esquina: compensamos para que
+                // gire sobre su propio centro, apoyado sobre la base.
+                Vector3f half = rot.transform(new Vector3f(0.5f * sc, 0.5f * sc, 0.5f * sc), new Vector3f());
+                Vector3f tr = new Vector3f(0f, 0.5f * sc + 0.02f, 0f).sub(half);
+                pedestal.setInterpolationDelay(0);
+                pedestal.setInterpolationDuration(period);
+                pedestal.setTransformation(new Transformation(tr, rot, new Vector3f(sc, sc, sc), new Quaternionf()));
+            }
+        } else if (pedestal != null) {
+            if (pedestal.isValid()) pedestal.remove();
+            pedestal = null;
+        }
+
         /* Glow del núcleo durante FUSIONADO: contorno brillante visible a
            distancia. Solo se toca la entidad cuando el estado cambia. */
         boolean shouldGlow = s.fusionGlow && p >= C && p < D;
@@ -250,6 +290,20 @@ public class Hologram {
             if (s.fusionFlash && crossed(prev, p, B)) { // instante de la fusión
                 w.spawnParticle(Particle.FLASH, center, 1);
                 w.spawnParticle(Particle.END_ROD, center, (int) Math.ceil(24 * m), 0.1, 0.1, 0.1, 0.35);
+            }
+            /* Onda expansiva: anillo horizontal a ras de suelo que se expande
+               durante ~3-4 pasos desde el instante de la fusión. Marca la
+               zona en el piso — el plano cinemático clásico. */
+            if (s.fusionShockwave && p >= B && p < B + SHOCKWAVE_TICKS) {
+                double u = (p - B) / SHOCKWAVE_TICKS;
+                double r = lerp(0.3, s.fusionShockRadius, easeOut(u));
+                int pts = (int) Math.ceil(Math.max(8, r * 9) * Math.min(1.5, m));
+                for (int k = 0; k < pts; k++) {
+                    double ka = (Math.PI * 2 * k) / pts;
+                    w.spawnParticle(Particle.END_ROD,
+                            base.clone().add(Math.cos(ka) * r, 0.10, Math.sin(ka) * r),
+                            1, 0.02, 0.01, 0.02, 0.0);
+                }
             }
             if (s.fusionHalo && p >= C && p < D && (time / period) % 2 == 0) { // halo del fusionado
                 double ringR = 0.55 * s.fusionFusedScale;

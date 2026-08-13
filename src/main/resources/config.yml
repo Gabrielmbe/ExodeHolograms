@@ -54,6 +54,19 @@ animations:
       enabled: true
       color: "#8A2BE2"      # Color hexadecimal del contorno
 
+    # Onda expansiva en el instante de la fusión: anillo de luz a ras
+    # de suelo que se expande y marca la zona en el piso.
+    shockwave:
+      enabled: true
+      radius: 2.5           # Radio máximo del anillo (bloques)
+
+    # Pedestal bajo la escena: un bloque decorativo girando muy lento
+    # que ancla el holograma al mundo con aspecto de altar.
+    pedestal:
+      enabled: true
+      block: ENCHANTING_TABLE   # Cualquier bloque: AMETHYST_BLOCK, LODESTONE...
+      scale: 0.9                # Tamaño del bloque (1.0 = bloque completo)
+
     # Duración de cada fase, en SEGUNDOS (acepta decimales):
     phases:
       approach: 4.0         # Órbita amplia que se va cerrando

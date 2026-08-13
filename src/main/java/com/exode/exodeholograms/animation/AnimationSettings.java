@@ -1,6 +1,7 @@
 package com.exode.exodeholograms.animation;
 
 import org.bukkit.Color;
+import org.bukkit.Material;
 import org.bukkit.configuration.file.FileConfiguration;
 
 /**
@@ -35,6 +36,13 @@ public class AnimationSettings {
     public final boolean fusionGlow;
     public final Color fusionGlowColor;
 
+    /* FUSION — onda expansiva y pedestal */
+    public final boolean fusionShockwave;
+    public final double fusionShockRadius;
+    public final boolean fusionPedestal;
+    public final Material fusionPedestalBlock;
+    public final double fusionPedestalScale;
+
     /* ORBIT / PULSE */
     public final double orbitRadius;
     public final double orbitItemScale;
@@ -65,6 +73,12 @@ public class AnimationSettings {
         this.fusionGlow = c.getBoolean("animations.fusion.glow.enabled", true);
         this.fusionGlowColor = parseColor(c.getString("animations.fusion.glow.color", "#8A2BE2"));
 
+        this.fusionShockwave = c.getBoolean("animations.fusion.shockwave.enabled", true);
+        this.fusionShockRadius = clamp(c.getDouble("animations.fusion.shockwave.radius", 2.5), 0.5, 6.0);
+        this.fusionPedestal = c.getBoolean("animations.fusion.pedestal.enabled", true);
+        this.fusionPedestalBlock = parseBlock(c.getString("animations.fusion.pedestal.block", "ENCHANTING_TABLE"));
+        this.fusionPedestalScale = clamp(c.getDouble("animations.fusion.pedestal.scale", 0.9), 0.3, 2.0);
+
         this.orbitRadius = clamp(c.getDouble("animations.orbit.radius", 1.1), 0.4, 4.0);
         this.orbitItemScale = clamp(c.getDouble("animations.orbit.item-scale", 0.55), 0.1, 2.0);
         this.pulseAmplitude = clamp(c.getDouble("animations.pulse.amplitude", 0.35), 0.05, 1.5);
@@ -92,5 +106,15 @@ public class AnimationSettings {
         } catch (Exception e) {
             return Color.fromRGB(0x8A2BE2);
         }
+    }
+
+    /** Material de bloque para el pedestal; mesa de encantamientos si es inválido. */
+    private static Material parseBlock(String name) {
+        try {
+            Material m = Material.valueOf(name.trim().toUpperCase().replace(' ', '_'));
+            if (m.isBlock()) return m;
+        } catch (Exception ignored) {
+        }
+        return Material.ENCHANTING_TABLE;
     }
 }
